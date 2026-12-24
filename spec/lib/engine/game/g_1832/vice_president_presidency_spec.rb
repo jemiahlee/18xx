@@ -74,6 +74,32 @@ module Engine
         end
       end
 
+      context 'when a purchase ties the presidency using a vice-president certificate' do
+        def buy_for(player)
+          act_as(player)
+          share = regular_shares(1).first
+          game.process_action(Action::BuyShares.new(player, shares: [share], share_price: share.price_per_share, percent: 5))
+        end
+
+        it 'leaves the incumbent president in place' do
+          move(player_b, [vp_cert, *regular_shares(1)])
+          buy_for(player_b)
+
+          expect(game.exception).to be_nil
+          expect(holdings(player_b)).to eq(holdings(player_a))
+          expect(system.owner).to eq(player_a)
+        end
+
+        it 'hands over the presidency once the holder has more' do
+          move(player_b, [vp_cert, *regular_shares(2)])
+          buy_for(player_b)
+
+          expect(game.exception).to be_nil
+          expect(system.owner).to eq(player_b)
+          expect(holdings(player_a)).to eq(20)
+        end
+      end
+
       context 'when the president also holds a vice-president certificate' do
         before do
           move(player_a, [vp_cert])
@@ -121,6 +147,47 @@ module Engine
         it 'keeps share holders in step with the certificates' do
           expect(holders.map { |holder| system.share_holders[holder] }).to eq(holders.map { |holder| holdings(holder) })
         end
+      end
+    end
+
+    describe 'forming a system' do
+      include_context 'with a system formed from ACL and SALR'
+
+      it 'lets the other component\'s president keep a vice-president certificate' do
+        expect(system.owner).to eq(player_a)
+        expect(player_a.shares_of(system).map(&:id)).to eq(%w[AMTK_0])
+        expect(system.vice_president_certs.map(&:owner)).to eq([player_b])
+        expect(game.bank.shares_of(system).map(&:id)).to include('ACL_0')
+      end
+    end
+
+    describe 'forming a system when one player was president of both components' do
+      let(:player_a) { game.players[0] }
+      let(:player_b) { game.players[1] }
+      let(:acl) { game.corporation_by_id('ACL') }
+      let(:salr) { game.corporation_by_id('SALR') }
+      let(:system) { game.corporation_by_id('AMTK') }
+
+      before do
+        game.send(:next_round!)
+        game.instance_variable_set(:@turn, 2)
+        par = game.stock_market.par_prices.find { |p| p.price == 100 }
+        [acl, salr].each do |corp|
+          game.par_corporation(corp, par)
+          corp.ipoed = true
+        end
+        game.share_pool.buy_shares(player_a, ShareBundle.new([acl.presidents_share]), exchange: :free)
+        game.share_pool.buy_shares(player_a, ShareBundle.new([salr.presidents_share]), exchange: :free)
+        game.share_pool.buy_shares(player_b, ShareBundle.new(acl.ipo_shares.reject(&:president).first(1)), exchange: :free)
+
+        game.perform_system_formation(acl, salr, system)
+      end
+
+      it 'merges both vice-president certificates into the president\'s certificate' do
+        expect(system.owner).to eq(player_a)
+        expect(player_a.shares_of(system).map(&:id)).to eq(%w[AMTK_0])
+        expect(system.vice_president_certs).to be_empty
+        expect(game.bank.shares_of(system).map(&:id)).to include('ACL_0', 'SALR_0')
       end
     end
   end
