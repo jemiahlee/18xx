@@ -532,7 +532,7 @@ module Engine
           return super if !system?(corporation) || corporation.vice_president_certs.empty?
 
           shares ||= share_holder.shares_of(corporation)
-          vp_certs = shares.select { |s| corporation.vice_president_certs.include?(s) }
+          vp_certs = shares.select(&:vice_president_cert?)
           return super if vp_certs.empty?
 
           regular = shares - vp_certs
@@ -938,7 +938,7 @@ module Engine
               next if holder == corp
 
               holder.shares_of(corp).dup.each do |share|
-                next if system.vice_president_certs.include?(share)
+                next if share.vice_president_cert?
                 next unless sys_idx < system_reg.size
 
                 share.transfer(@bank)
