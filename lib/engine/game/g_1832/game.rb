@@ -7,6 +7,7 @@ require_relative 'market'
 require_relative 'meta'
 require_relative 'phases'
 require_relative 'share'
+require_relative 'share_pool'
 require_relative 'trains'
 require_relative '../base'
 
@@ -147,6 +148,10 @@ module Engine
         def init_stock_market
           G1870::StockMarket.new(game_market, self.class::CERT_LIMIT_TYPES,
                                  multiple_buy_types: self.class::MULTIPLE_BUY_TYPES)
+        end
+
+        def init_share_pool
+          G1832::SharePool.new(self, allow_president_sale: self.class::PRESIDENT_SALES_TO_MARKET)
         end
 
         def ipo_reserved_name(_entity = nil)
