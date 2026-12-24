@@ -74,6 +74,33 @@ module Engine
         end
       end
 
+      context 'when the president also holds a vice-president certificate' do
+        before do
+          move(player_a, [vp_cert])
+          move(player_c, regular_shares(4))
+          act_as(player_a)
+        end
+
+        def offered_with_presidents_certificate
+          game.sellable_bundles(player_a, system).select(&:presidents_share).map(&:percent)
+        end
+
+        it 'does not offer a sale that leaves the seller tied with the next holder and so still president' do
+          expect(holdings(player_a)).to eq(30)
+          expect(holdings(player_c)).to eq(25)
+          expect(offered_with_presidents_certificate).to eq([10, 15, 20])
+        end
+
+        it 'hands over the presidency when part of the president\'s certificate is sold' do
+          partial = game.sellable_bundles(player_a, system).find { |bundle| bundle.presidents_share && bundle.percent == 10 }
+          sell(player_a, partial)
+
+          expect(game.exception).to be_nil
+          expect(system.owner).to eq(player_c)
+          expect(holders.map { |holder| system.share_holders[holder] }).to eq(holders.map { |holder| holdings(holder) })
+        end
+      end
+
       context 'when the president sells part of the president\'s certificate with a vice-president certificate in the market' do
         before do
           vp_cert.transfer(game.share_pool)

@@ -547,7 +547,16 @@ module Engine
             bundles << Engine::ShareBundle.new(group)
             without_president.each { |bundle| bundles << Engine::ShareBundle.new(group + bundle.shares) }
           end
+          bundles = bundles.select { |bundle| hands_over_presidency?(share_holder, bundle) }
           bundles.sort_by { |bundle| [bundle.percent, bundle.shares.size] }
+        end
+
+        def hands_over_presidency?(holder, bundle)
+          return true unless bundle.presidents_share
+
+          corporation = bundle.corporation
+          others = corporation.player_share_holders.reject { |other, _| other == holder }.values.max || 0
+          others > holder.percent_of(corporation) - bundle.percent
         end
 
         def num_certs(entity, price_protecting: false)
