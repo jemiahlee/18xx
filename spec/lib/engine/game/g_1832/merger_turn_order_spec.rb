@@ -121,7 +121,7 @@ module Engine
     describe 'a merger' do
       before do
         allow(game).to receive(:can_afford_takeover?).and_return(true)
-        allow(game).to receive(:perform_takeover)
+        allow(game).to receive(:perform_takeover) { |buyer, _target| buyer.involved_in_takeover = true }
         start_round
         round.process_action(Action::Merge.new(acl, corporation: gmo))
       end
@@ -143,9 +143,10 @@ module Engine
       end
 
       it 'does not present a corporation again that took over' do
+        allow(game).to receive(:takeover_cost).and_return(0)
         round.process_action(Action::Choose.new(acl, choice: 'takeover'))
 
-        expect(round.takeover_parties).to contain_exactly(acl, gmo)
+        expect(game.can_take_over?(acl, gmo)).to be(false)
         expect(step.choices).to be_empty
       end
     end

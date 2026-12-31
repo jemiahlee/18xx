@@ -78,7 +78,6 @@ module Engine
             elsif choice == 'takeover'
               raise GameError, "#{initiator.name} cannot take over #{target.name}" unless takeover_open?(initiator, target)
 
-              @round.takeover_parties.push(initiator, target)
               if initiator.cash + initiator.owner.cash >= @game.takeover_cost(target)
                 @game.perform_takeover(initiator, target)
               else
@@ -131,9 +130,7 @@ module Engine
           end
 
           def takeover_open?(buyer, target)
-            !@round.takeover_parties.include?(buyer) &&
-              !@round.takeover_parties.include?(target) &&
-              @game.can_afford_takeover?(buyer, target)
+            @game.can_take_over?(buyer, target) && @game.can_afford_takeover?(buyer, target)
           end
 
           def sellable_bundles(_player, _corporation)
@@ -141,7 +138,7 @@ module Engine
           end
 
           def round_state
-            { merging: nil, pending_takeover: nil, takeover_parties: [], passed_corporations: [] }
+            { merging: nil, pending_takeover: nil, passed_corporations: [] }
           end
         end
       end

@@ -828,8 +828,13 @@ module Engine
 
         def can_form_system?(corp1, corp2)
           return false if system?(corp1) || system?(corp2) || available_systems.empty?
+          return false if corp1.involved_in_merger || corp2.involved_in_merger
 
           system_formation_qualifier?(corp1, corp2)
+        end
+
+        def can_take_over?(buyer, target)
+          !buyer.involved_in_takeover && !target.involved_in_takeover
         end
 
         def system_formation_qualifier?(corp1, corp2)
@@ -923,6 +928,10 @@ module Engine
         def perform_system_formation(corp1, corp2, system)
           raise GameError, 'A System cannot be merged into another System' if system?(corp1) || system?(corp2)
 
+          if corp1.involved_in_merger || corp2.involved_in_merger
+            raise GameError, "#{corp1.name} and #{corp2.name} cannot form a System: one has already been in a merger"
+          end
+
           unless system_formation_qualifier?(corp1, corp2)
             raise GameError, "No player holds 40% of #{corp1.name} and #{corp2.name} combined"
           end
@@ -958,6 +967,7 @@ module Engine
           # 6. Transfer cash, trains, companies to system
           transfer_all_assets(corp1, system)
           transfer_all_assets(corp2, system)
+          system.involved_in_merger = true
 
           # 7. Replace map tokens (remove duplicates, assign remainder to system)
           system.tokens.clear
@@ -976,6 +986,8 @@ module Engine
         # ── Takeover (§11.7) ─────────────────────────────────────────
 
         def perform_takeover(buyer, target)
+          raise GameError, "#{buyer.name} cannot take over #{target.name}" unless can_take_over?(buyer, target)
+
           @log << "#{buyer.name} takes over #{target.name}"
 
           target_mkt = target.share_price.price
@@ -1009,6 +1021,7 @@ module Engine
           @log << "#{buyer.name} pays #{format_currency(total_cost)} to acquire #{target.name}"
 
           transfer_all_assets(target, buyer)
+          buyer.involved_in_takeover = true
 
           transfer_tokens(target, buyer)
 
@@ -1132,6 +1145,12 @@ module Engine
           transfer(:companies, from_corp, to_corp)
           transfer_coal_token(from_corp, to_corp)
           transfer_assignments(from_corp, to_corp)
+          transfer_merger_history(from_corp, to_corp)
+        end
+
+        def transfer_merger_history(from_corp, to_corp)
+          to_corp.involved_in_merger ||= from_corp.involved_in_merger
+          to_corp.involved_in_takeover ||= from_corp.involved_in_takeover
         end
 
         # Cotton and port tokens are tracked by assignment on the owning corporation as well as on the

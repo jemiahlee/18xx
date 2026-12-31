@@ -62,13 +62,14 @@ module Engine
         expect(salr).to be_closed
       end
 
-      it 'takes over the other corporation when that is chosen, and records both as involved in a takeover' do
+      it 'takes over the other corporation when that is chosen, and marks the buyer as involved in a takeover' do
         step.process_merge(Action::Merge.new(acl, corporation: salr))
         step.process_choose(Action::Choose.new(acl, choice: 'takeover'))
 
         expect(salr).to be_closed
         expect(acl).not_to be_closed
-        expect(round.takeover_parties).to contain_exactly(acl, salr)
+        expect(acl.involved_in_takeover).to be(true)
+        expect(acl.involved_in_merger).to be(false)
       end
     end
 

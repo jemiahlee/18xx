@@ -86,7 +86,7 @@ module Engine
       end
     end
 
-    describe 'one takeover per corporation in a merger round' do
+    describe 'one merger and one takeover per corporation in a game' do
       let(:sou) { game.corporation_by_id('SOU') }
 
       before do
@@ -119,7 +119,7 @@ module Engine
       end
 
       it 'does not offer a takeover as a choice for a corporation that has already been involved in one' do
-        round.takeover_parties << sou
+        sou.involved_in_takeover = true
         step.process_merge(Action::Merge.new(system, corporation: grr))
 
         expect(step.choices.keys).to eq(['takeover'])
@@ -127,11 +127,92 @@ module Engine
       end
 
       it 'still lets a corporation that has taken over form a System' do
-        round.takeover_parties << grr
+        grr.involved_in_takeover = true
         allow(game).to receive(:can_form_system?).with(grr, sou).and_return(true)
         allow(game).to receive(:can_form_system?).with(grr, system).and_return(false)
 
         expect(step.mergeable_corporations(grr)).to eq([sou])
+      end
+    end
+
+    describe 'merger history carrying over' do
+      let(:sou) { game.corporation_by_id('SOU') }
+
+      before do
+        par = game.stock_market.par_prices.find { |p| p.price == 100 }
+        game.par_corporation(sou, par)
+        sou.ipoed = true
+        sou.floated = true
+        sou.owner = player_c
+        game.bank.spend(3000, sou)
+      end
+
+      it 'marks a System as involved in a merger when it forms' do
+        expect(system.involved_in_merger).to be(true)
+        expect(system.involved_in_takeover).to be(false)
+      end
+
+      it 'marks only the buyer as involved in a takeover' do
+        game.perform_takeover(system, grr)
+
+        expect(system.involved_in_takeover).to be(true)
+      end
+
+      it 'remembers a takeover in a later merger round' do
+        game.perform_takeover(system, grr)
+        later_round = Game::G1832::Round::Merger.new(
+          game, [described_class, Game::G1832::Step::SellSharesForTakeover, Engine::Step::DiscardTrain]
+        )
+        game.instance_variable_set(:@round, later_round)
+        later_step = later_round.steps.find { |s| s.is_a?(described_class) }
+
+        expect(later_step.mergeable_corporations(system)).to be_empty
+      end
+
+      it 'raises when a buyer that has taken over tries again' do
+        game.perform_takeover(system, grr)
+
+        expect { game.perform_takeover(system, sou) }.to raise_error(GameError, /cannot take over/)
+      end
+
+      it 'raises when the target has already been involved in a takeover' do
+        sou.involved_in_takeover = true
+
+        expect { game.perform_takeover(grr, sou) }.to raise_error(GameError, /cannot take over/)
+      end
+
+      it 'passes the takeover to the System that forms from a corporation that took over' do
+        game.perform_takeover(grr, sou)
+        other = game.corporation_by_id('GMO')
+        par = game.stock_market.par_prices.find { |p| p.price == 100 }
+        game.par_corporation(other, par)
+        other.ipoed = true
+        other.floated = true
+        give(player_a, [other.presidents_share])
+        give(player_a, grr.ipo_shares.reject(&:president).first(2))
+        new_system = game.corporation_by_id('IC')
+
+        game.perform_system_formation(grr, other, new_system)
+
+        expect(new_system.involved_in_merger).to be(true)
+        expect(new_system.involved_in_takeover).to be(true)
+      end
+
+      it 'gives a buyer the merger history of the System it takes over' do
+        expect(grr.involved_in_merger).to be(false)
+
+        game.perform_takeover(grr, system)
+
+        expect(grr.involved_in_merger).to be(true)
+        expect(grr.involved_in_takeover).to be(true)
+      end
+
+      it 'does not let a buyer that has absorbed a System form a System' do
+        game.perform_takeover(grr, system)
+
+        expect(game.can_form_system?(grr, sou)).to be(false)
+        expect { game.perform_system_formation(grr, sou, game.corporation_by_id('IC')) }
+          .to raise_error(GameError, /already been in a merger/)
       end
     end
 
